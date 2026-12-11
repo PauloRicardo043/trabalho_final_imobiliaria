@@ -1,5 +1,17 @@
 
-/* Configurações gerais */
+:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: #233447;
+  background: #f5f7fa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --azul: #12334d;
+  --azul-claro: #234f70;
+  --dourado: #c58b1b;
+  --texto-suave: #657587;
+  --borda: #e2e8ee;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -13,9 +25,9 @@ html {
 body {
   min-width: 320px;
   min-height: 100vh;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: inherit;
   background: #f5f7fa;
-  color: #333333;
+  color: #233447;
   line-height: 1.6;
 }
 
@@ -27,25 +39,26 @@ body {
   font-weight: normal;
 }
 
-/* Links */
 a {
   color: inherit;
   text-decoration: none;
 }
 
-/* Cabeçalho */
 .cabecalho {
+  position: relative;
+  z-index: 2;
   width: 100%;
-  background: #173b5e;
-  color: white;
-  box-shadow: 0 2px 8px #00000020;
+  background: #ffffff;
+  color: var(--azul);
+  border-bottom: 3px solid var(--dourado);
+  box-shadow: 0 5px 22px #12334d12;
 }
 
 .cabecalho .menu {
   max-width: 1200px;
-  min-height: 75px;
+  min-height: 124px;
   margin: auto;
-  padding: 15px 25px;
+  padding: 8px 25px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -53,9 +66,16 @@ a {
 }
 
 .logo {
-  color: white;
-  font-size: 23px;
-  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.logo img {
+  display: block;
+  width: 180px;
+  height: 120px;
+  object-fit: contain;
 }
 
 .cabecalho nav {
@@ -65,34 +85,41 @@ a {
 }
 
 .cabecalho nav a {
-  color: white;
+  color: var(--azul);
   font-weight: bold;
+  transition: color 0.18s ease;
 }
 
-.cabecalho nav a:hover {
-  color: #b9d9f5;
+.cabecalho nav a:hover,
+.cabecalho nav a.router-link-active {
+  color: var(--dourado);
 }
 
 .cabecalho button {
   border: none;
-  background: #ffffff;
-  color: #173b5e;
+  background: var(--azul);
+  color: #ffffff;
   padding: 9px 18px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-weight: bold;
   cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
 }
 
 .cabecalho button:hover {
-  background: #dceaf5;
+  background: var(--azul-claro);
+  transform: translateY(-1px);
 }
 
-/* Botões gerais */
 button {
   font-family: inherit;
+  transition: filter 0.18s ease, transform 0.18s ease;
 }
 
-/* Formulários */
+button:not(:disabled):hover {
+  filter: brightness(0.94);
+}
+
 input,
 select {
   font-family: inherit;
@@ -101,26 +128,32 @@ select {
 
 input:focus,
 select:focus {
-  outline: 2px solid #6b9dc9;
-  border-color: #6b9dc9;
+  outline: 3px solid #c58b1b35;
+  border-color: var(--dourado);
 }
 
-/* Conteúdo */
 .container {
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
 }
 
-/* Responsividade */
 @media (max-width: 600px) {
   .cabecalho .menu {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    gap: 2px;
+    padding-bottom: 15px;
   }
 
   .cabecalho nav {
+    justify-content: center;
     flex-wrap: wrap;
     gap: 14px;
+  }
+
+  .logo img {
+    width: 150px;
+    height: 100px;
   }
 }

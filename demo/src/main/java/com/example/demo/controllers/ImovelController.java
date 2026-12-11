@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
@@ -38,6 +39,9 @@ public class ImovelController {
 
     @Autowired
     private EmailService emailService;
+
+    @Value("${app.mail.test-recipient}")
+    private String destinatarioInteresse;
 
      @GetMapping()
     public ResponseEntity<List<ImovelModel>> getAll() {
@@ -78,12 +82,12 @@ public class ImovelController {
     }
 
     @PostMapping
-    public ResponseEntity<Void> insert(@RequestBody ImovelModel model) {
+    public ResponseEntity<Map<String, Integer>> insert(
+            @RequestBody ImovelModel model) {
         model = service.insert(model);
-        // return new ResponseEntity(model, HttpStatus.CREATED);
         URI uri =
         ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").buildAndExpand(model.getId()).toUri();
-        return ResponseEntity.created(uri).build();
+        return ResponseEntity.created(uri).body(Map.of("id", model.getId()));
         }
 
     @PostMapping(value = "/sabermais/{id}")
@@ -104,7 +108,7 @@ public class ImovelController {
         }
 
         emailService.enviarEmailComTemplate(
-                interesse.getEmail(),
+                destinatarioInteresse,
                 "Mais informações sobre o imóvel: " + imovel.getTitulo(),
                 "email/imovel-interesse",
                 Map.of("cliente", interesse, "imovel", imovel));
@@ -114,18 +118,20 @@ public class ImovelController {
 
     @PutMapping(value = "/{id}")
     public ResponseEntity<Void> update(@RequestBody ImovelModel model, @PathVariable Integer id) {
-        try {
-             model.setId(id);
-             model = service.update(model);
-            return ResponseEntity.noContent().build();
-        } catch (Exception e) {
+        model.setId(id);
+        model = service.update(model);
+        if (model == null) {
             return ResponseEntity.notFound().build();
         }
-       
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping(value = "/{id}")
     public ResponseEntity<Void> delete(@PathVariable Integer id) {
+        if (service.find(id) == null) {
+            return ResponseEntity.notFound().build();
+        }
+
         service.delete(id);
         return ResponseEntity.noContent().build();
     }

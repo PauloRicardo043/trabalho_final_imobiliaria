@@ -6,6 +6,9 @@ import ImovelDetalheView from '../views/ImovelDetalheView.vue'
 import LoginView from '../views/LoginView.vue'
 import AdminView from '../views/AdminView.vue'
 import ClienteView from '../views/ClienteView.vue'
+import CorretorView from '../views/CorretorView.vue'
+import CadastrosView from '../views/CadastrosView.vue'
+
 import { obterToken, obterPerfil } from '../services/auth'
 
 const routes = [
@@ -30,6 +33,16 @@ const routes = [
     path: '/cliente',
     component: ClienteView,
     meta: { perfil: 'ROLE_USER' }
+  },
+  {
+    path: '/corretor',
+    component: CorretorView,
+    meta: { perfil: 'ROLE_CORRETOR' }
+  },
+  {
+    path: '/cadastros',
+    component: CadastrosView,
+    meta: { perfis: ['ROLE_ADMIN', 'ROLE_CORRETOR'] }
   }
 ]
 
@@ -38,32 +51,39 @@ const router = createRouter({
   routes
 })
 
+function rotaDoPerfil(perfil) {
+  if (perfil === 'ROLE_ADMIN') return '/admin'
+  if (perfil === 'ROLE_USER') return '/cliente'
+  if (perfil === 'ROLE_CORRETOR') return '/corretor'
+
+  return '/login'
+}
 
 router.beforeEach((to) => {
   const token = obterToken()
   const perfil = obterPerfil()
+  const perfisPermitidos = to.meta.perfis ||
+    (to.meta.perfil ? [to.meta.perfil] : [])
 
-  // Se a rota exige login e não existe token, vai para o login
-  if (to.meta.perfil && !token) {
+  // Rota protegida sem autenticação
+  if (perfisPermitidos.length && !token) {
     return '/login'
   }
 
-  // Se o usuário não tem o perfil necessário, redireciona
-  if (to.meta.perfil && perfil !== to.meta.perfil) {
-    if (perfil === 'ROLE_ADMIN') {
-      return '/admin'
+  // Perfil sem permissão para acessar a rota
+  if (perfisPermitidos.length && !perfisPermitidos.includes(perfil)) {
+    const destino = rotaDoPerfil(perfil)
+
+    if (destino === to.path) {
+      return '/login'
     }
 
-    if (perfil === 'ROLE_USER') {
-      return '/cliente'
-    }
-
-    return '/login'
+    return destino
   }
 
-  // Se já está logado e tenta acessar o login
+  // Usuário autenticado não precisa voltar ao login
   if (to.path === '/login' && token) {
-    return perfil === 'ROLE_ADMIN' ? '/admin' : '/cliente'
+    return rotaDoPerfil(perfil)
   }
 })
 

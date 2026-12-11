@@ -1,18 +1,29 @@
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { listarImoveis } from '../services/api'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import {
+  listarFotosImovel,
+  listarImoveis,
+  urlArquivoFoto
+} from '../services/api'
 
 const imoveis = ref([])
 const carregando = ref(true)
 const erro = ref('')
+const erroFotos = ref('')
+const fotosPorImovel = ref({})
+const indicesFotos = ref({})
 
 const busca = ref('')
 const finalidade = ref('')
+const bairro = ref('')
+const precoMinimo = ref('')
+const precoMaximo = ref('')
 const ordenacao = ref('menor')
 const pagina = ref(1)
 
 const porPagina = 6
+const intervalosRotacao = new Map()
 
 async function carregarImoveis() {
   carregando.value = true
@@ -23,7 +34,9 @@ async function carregarImoveis() {
 
     // Evita exibir registros sem título
     imoveis.value = dados.filter(imovel =>
-      imovel.titulo && imovel.titulo.trim() !== ''
+      imovel.titulo &&
+      imovel.titulo.trim() !== '' &&
+      String(imovel.status || 'DISPONIVEL').toUpperCase() === 'DISPONIVEL'
     )
   } catch (erroApi) {
     console.error(erroApi)
@@ -74,7 +87,21 @@ const imoveisFiltrados = computed(() => {
       !finalidade.value ||
       imovel.finalidade === finalidade.value
 
-    return correspondeBusca && correspondeFinalidade
+    const correspondeBairro =
+      !bairro.value ||
+      imovel.bairro?.nome === bairro.value
+
+    const preco = precoImovel(imovel)
+    const minimo = precoMinimo.value === '' ? null : Number(precoMinimo.value)
+    const maximo = precoMaximo.value === '' ? null : Number(precoMaximo.value)
+    const correspondePreco =
+      (minimo == null || preco >= minimo) &&
+      (maximo == null || preco <= maximo)
+
+    return correspondeBusca &&
+      correspondeFinalidade &&
+      correspondeBairro &&
+      correspondePreco
   })
 
   if (ordenacao.value === 'menor') {
@@ -87,6 +114,14 @@ const imoveisFiltrados = computed(() => {
 
   return resultado
 })
+
+const bairrosDisponiveis = computed(() =>
+  [...new Set(
+    imoveis.value
+      .map(imovel => imovel.bairro?.nome)
+      .filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b))
+)
 
 const totalPaginas = computed(() =>
   Math.max(1, Math.ceil(imoveisFiltrados.value.length / porPagina))
@@ -101,11 +136,86 @@ const imoveisPagina = computed(() => {
   )
 })
 
+async function carregarFotosPagina(ids) {
+  intervalosRotacao.forEach(intervalo => window.clearInterval(intervalo))
+  intervalosRotacao.clear()
+  erroFotos.value = ''
+
+  if (ids.length === 0) return
+
+  const resultados = await Promise.all(
+    ids.map(async id => {
+      try {
+        const fotos = await listarFotosImovel(id)
+        const ordenadas = [...fotos].sort((a, b) =>
+          Number(Boolean(b.capa)) - Number(Boolean(a.capa)) ||
+          (a.ordem ?? Number.MAX_SAFE_INTEGER) -
+            (b.ordem ?? Number.MAX_SAFE_INTEGER) ||
+          a.id - b.id
+        )
+        return { id, fotos: ordenadas }
+      } catch (erroApi) {
+        return { id, erro: erroApi }
+      }
+    })
+  )
+
+  const atualizadas = { ...fotosPorImovel.value }
+  resultados.forEach(resultado => {
+    if (resultado.erro) {
+      erroFotos.value = 'Algumas fotos não puderam ser carregadas.'
+      console.error(resultado.erro)
+      return
+    }
+
+    atualizadas[resultado.id] = resultado.fotos
+    indicesFotos.value[resultado.id] = 0
+  })
+  fotosPorImovel.value = atualizadas
+}
+
+function fotoAtual(imovelId) {
+  const fotos = fotosPorImovel.value[imovelId] || []
+  const indice = indicesFotos.value[imovelId] || 0
+  return fotos[indice] || fotos[0] || null
+}
+
+function iniciarRotacao(imovelId) {
+  const fotos = fotosPorImovel.value[imovelId] || []
+  if (fotos.length < 2 || intervalosRotacao.has(imovelId)) return
+
+  intervalosRotacao.set(
+    imovelId,
+    window.setInterval(() => {
+      indicesFotos.value[imovelId] =
+        ((indicesFotos.value[imovelId] || 0) + 1) % fotos.length
+    }, 1800)
+  )
+}
+
+function pararRotacao(imovelId) {
+  const intervalo = intervalosRotacao.get(imovelId)
+  if (intervalo) {
+    window.clearInterval(intervalo)
+    intervalosRotacao.delete(imovelId)
+  }
+  indicesFotos.value[imovelId] = 0
+}
+
 function alterarPagina(novaPagina) {
   pagina.value = novaPagina
 }
 
+watch(
+  () => imoveisPagina.value.map(imovel => imovel.id).join(','),
+  ids => carregarFotosPagina(ids ? ids.split(',').map(Number) : []),
+  { immediate: true }
+)
+
 onMounted(carregarImoveis)
+onBeforeUnmount(() => {
+  intervalosRotacao.forEach(intervalo => window.clearInterval(intervalo))
+})
 </script>
 
 <template>
@@ -138,6 +248,35 @@ onMounted(carregarImoveis)
           </option>
         </select>
 
+        <select v-model="bairro" @change="pagina = 1">
+          <option value="">Todos os bairros</option>
+          <option
+            v-for="item in bairrosDisponiveis"
+            :key="item"
+            :value="item"
+          >
+            {{ item }}
+          </option>
+        </select>
+
+        <input
+          v-model="precoMinimo"
+          @input="pagina = 1"
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="Preço mínimo"
+        />
+
+        <input
+          v-model="precoMaximo"
+          @input="pagina = 1"
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="Preço máximo"
+        />
+
         <select v-model="ordenacao" @change="pagina = 1">
           <option value="menor">Menor preço</option>
           <option value="maior">Maior preço</option>
@@ -157,6 +296,9 @@ onMounted(carregarImoveis)
       </p>
 
       <template v-else>
+        <p v-if="erroFotos" class="erro-fotos" role="status">
+          {{ erroFotos }}
+        </p>
         <p class="quantidade">
           {{ imoveisFiltrados.length }} imóvel(is) encontrado(s)
         </p>
@@ -167,8 +309,26 @@ onMounted(carregarImoveis)
             :key="imovel.id"
             class="card"
           >
-            <div class="imagem-imovel">
-              {{ imovel.tipoImovel?.nome || 'Imóvel' }}
+            <div
+              class="imagem-imovel"
+              @mouseenter="iniciarRotacao(imovel.id)"
+              @mouseleave="pararRotacao(imovel.id)"
+            >
+              <img
+                v-if="fotoAtual(imovel.id)"
+                :key="fotoAtual(imovel.id).id"
+                :src="urlArquivoFoto(fotoAtual(imovel.id).id)"
+                :alt="`Foto de ${imovel.titulo}`"
+              />
+              <span v-else>
+                {{ imovel.tipoImovel?.nome || 'Imóvel' }}
+              </span>
+              <span
+                v-if="(fotosPorImovel[imovel.id] || []).length > 1"
+                class="contador-fotos"
+              >
+                {{ (indicesFotos[imovel.id] || 0) + 1 }}/{{ fotosPorImovel[imovel.id].length }}
+              </span>
             </div>
 
             <div class="card-conteudo">
@@ -326,6 +486,7 @@ onMounted(carregarImoveis)
 
 /* Espaço da imagem */
 .imagem-imovel {
+  position: relative;
   height: 190px;
   display: flex;
   align-items: center;
@@ -334,6 +495,30 @@ onMounted(carregarImoveis)
   color: #244b70;
   font-size: 23px;
   font-weight: bold;
+  overflow: hidden;
+}
+
+.imagem-imovel img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.25s ease;
+}
+
+.contador-fotos {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 5px 9px;
+  color: #fff;
+  background: #102a3dcc;
+  border-radius: 14px;
+  font-size: 12px;
+}
+
+.erro-fotos {
+  color: #8a4b08;
+  font-size: 14px;
 }
 
 /* Conteúdo do card */

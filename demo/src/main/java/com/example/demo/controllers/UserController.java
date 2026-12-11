@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.security.core.Authentication;
 
 
 @RestController
@@ -31,8 +33,9 @@ public class UserController {
     UserService service;
 
      @GetMapping()
-    public ResponseEntity<List<UserDTO>> getAllUsers() {
-        List<UserModel> listaNormal = service.getAllUsers();
+    public ResponseEntity<List<UserDTO>> getAllUsers(
+            @RequestParam(required = false) String busca) {
+        List<UserModel> listaNormal = service.getAllUsers(busca);
         List<UserDTO> listaDtos = listaNormal.stream().map(usuario -> new UserDTO(usuario))
 				.collect(Collectors.toList());
         return ResponseEntity.status(HttpStatus.OK).body(listaDtos);
@@ -67,12 +70,14 @@ public class UserController {
 
 
      @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteUser(@PathVariable int id) {
+    public ResponseEntity<Void> deleteUser(
+            @PathVariable int id,
+            Authentication authentication) {
         if (service.find(id) == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
-        service.delete(id);
+        service.delete(id, authentication.getName());
         return ResponseEntity.noContent().build();
     }
 

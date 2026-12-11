@@ -1,8 +1,8 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { realizarLogin } from '../services/api'
+import { useRouter, RouterLink } from 'vue-router'
+import { cadastrarCliente, realizarLogin } from '../services/api'
 import { salvarToken } from '../services/auth'
 
 const router = useRouter()
@@ -11,16 +11,69 @@ const email = ref('')
 const senha = ref('')
 const carregando = ref(false)
 const erro = ref('')
+const sucesso = ref('')
+const modoCadastro = ref(false)
+const nome = ref('')
+const confirmarSenha = ref('')
+
+function alternarModo() {
+  modoCadastro.value = !modoCadastro.value
+  erro.value = ''
+  sucesso.value = ''
+  confirmarSenha.value = ''
+}
+
+async function cadastrar() {
+  erro.value = ''
+  sucesso.value = ''
+
+  const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+  if (!nome.value.trim() || !email.value.trim() || !senha.value
+      || !confirmarSenha.value) {
+    erro.value = 'Preencha nome, e-mail e senha.'
+    return
+  }
+
+  if (!formatoEmail.test(email.value)) {
+    erro.value = 'Digite um endereço de e-mail válido.'
+    return
+  }
+
+  if (senha.value.length < 6) {
+    erro.value = 'A senha deve ter pelo menos 6 caracteres.'
+    return
+  }
+
+  if (senha.value !== confirmarSenha.value) {
+    erro.value = 'As senhas não coincidem.'
+    return
+  }
+
+  carregando.value = true
+  try {
+    await cadastrarCliente(nome.value.trim(), email.value.trim(), senha.value)
+    sucesso.value = 'Cadastro realizado! Faça login para continuar.'
+    nome.value = ''
+    senha.value = ''
+    confirmarSenha.value = ''
+    modoCadastro.value = false
+  } catch (erroApi) {
+    erro.value = erroApi.message || 'Não foi possível realizar o cadastro.'
+  } finally {
+    carregando.value = false
+  }
+}
 
 async function entrar() {
   erro.value = ''
 
-  if (!email.value || !senha.value) {
+  if (!email.value.trim() || !senha.value) {
     erro.value = 'Preencha todos os campos.'
     return
   }
 
-  const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+>$/
+  const formatoEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
   if (!formatoEmail.test(email.value)) {
     erro.value = 'Digite um endereço de e-mail válido.'
@@ -37,14 +90,24 @@ async function entrar() {
       return
     }
 
-    salvarToken(resposta.token, resposta.tipo, resposta.perfil);
+    const destinos = {
+      ROLE_ADMIN: '/admin',
+      ROLE_USER: '/cliente',
+      ROLE_CORRETOR: '/corretor'
+    }
 
-    // O perfil ainda precisa ser confirmado com o backend.
-    if (resposta.perfil === 'ROLE_ADMIN') {
-  router.push('/admin')
-} else {
-  router.push('/cliente')
-}
+    const destino = destinos[resposta.perfil]
+
+    if (!destino) {
+      erro.value = 'O servidor retornou um perfil de usuário inválido.'
+      return
+    }
+
+    // Salva os dados da sessão após validar o perfil.
+    salvarToken(resposta.token, resposta.tipo, resposta.perfil)
+
+    // Redireciona para o painel correspondente.
+    await router.replace(destino)
 
   } catch (erroApi) {
     if (erroApi.status === 401) {
@@ -60,10 +123,32 @@ async function entrar() {
 
 <template>
   <main class="pagina-login">
-    <form class="formulario" @submit.prevent="entrar">
-      <h1>Entrar</h1>
+    <form
+      class="formulario"
+      @submit.prevent="modoCadastro ? cadastrar() : entrar()"
+    >
+      <h1>{{ modoCadastro ? 'Criar conta' : 'Entrar' }}</h1>
 
-      <p>Acesse sua conta para continuar.</p>
+      <p>
+        {{
+          modoCadastro
+            ? 'Cadastre-se como cliente.'
+            : 'Acesse sua conta para continuar.'
+        }}
+      </p>
+
+      <template v-if="modoCadastro">
+        <label for="nome">Nome</label>
+        <input
+          id="nome"
+          v-model.trim="nome"
+          type="text"
+          placeholder="Seu nome completo"
+          autocomplete="name"
+          required
+          maxlength="255"
+        />
+      </template>
 
       <label for="email">E-mail</label>
       <input
@@ -71,6 +156,7 @@ async function entrar() {
         v-model.trim="email"
         type="email"
         placeholder="seuemail@email.com"
+        autocomplete="username"
         required
       />
 
@@ -80,13 +166,41 @@ async function entrar() {
         v-model="senha"
         type="password"
         placeholder="Digite sua senha"
+        autocomplete="current-password"
         required
       />
 
+      <template v-if="modoCadastro">
+        <label for="confirmarSenha">Confirmar senha</label>
+        <input
+          id="confirmarSenha"
+          v-model="confirmarSenha"
+          type="password"
+          placeholder="Digite a senha novamente"
+          autocomplete="new-password"
+          required
+          minlength="6"
+        />
+      </template>
+
       <p v-if="erro" class="erro">{{ erro }}</p>
+      <p v-if="sucesso" class="sucesso">{{ sucesso }}</p>
 
       <button type="submit" :disabled="carregando">
-        {{ carregando ? 'Entrando...' : 'Entrar' }}
+        {{
+          carregando
+            ? (modoCadastro ? 'Cadastrando...' : 'Entrando...')
+            : (modoCadastro ? 'Cadastrar' : 'Entrar')
+        }}
+      </button>
+
+      <button
+        type="button"
+        class="alternar-modo"
+        @click="alternarModo"
+        :disabled="carregando"
+      >
+        {{ modoCadastro ? 'Já tenho conta — Entrar' : 'Criar conta gratuita' }}
       </button>
 
       <RouterLink to="/">Voltar para a vitrine</RouterLink>
@@ -95,7 +209,6 @@ async function entrar() {
 </template>
 
 <style scoped>
-
 .pagina-login {
   min-height: 80vh;
   display: flex;
@@ -179,6 +292,28 @@ async function entrar() {
   cursor: not-allowed;
 }
 
+.formulario .alternar-modo {
+  background: transparent;
+  color: #285b87;
+  border: 1px solid #b9c7d4;
+  margin-top: 0;
+}
+
+.formulario .alternar-modo:hover {
+  background: #eef4f8;
+  color: #173b5e;
+}
+
+.sucesso {
+  color: #14733a !important;
+  background: #edf8f1;
+  border: 1px solid #b7dfc4;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 14px;
+  text-align: left !important;
+}
+
 .formulario a {
   margin-top: 8px;
   text-align: center;
@@ -211,5 +346,4 @@ async function entrar() {
     font-size: 26px;
   }
 }
-
 </style>

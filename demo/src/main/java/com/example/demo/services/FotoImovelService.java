@@ -39,7 +39,9 @@ public class FotoImovelService {
 
         try{
             //2 - criar o dir de uploads
-            Path pasta = Paths.get(uploadDir, String.valueOf(imovelId)); 
+            Path pasta = Paths.get(uploadDir, String.valueOf(imovelId))
+                    .toAbsolutePath()
+                    .normalize();
                                 // ./uploads/1/...
             Files.createDirectories(pasta);
 
@@ -50,7 +52,7 @@ public class FotoImovelService {
 
             //4 - criar o modelo e salvar
             FotoImovelModel model = new FotoImovelModel();
-            model.setCaminho(destino.toString());
+            model.setCaminho(destino.toAbsolutePath().normalize().toString());
             model.setNomeArquivo(nomeFinal);
             model.setImovel(imovel);
 
@@ -64,9 +66,45 @@ public class FotoImovelService {
         }
     }
 
+    public List<FotoImovelModel> listarPorImovel(Integer imovelId) {
+        if (!imovelRepository.existsById(imovelId)) {
+            throw new NoSuchElementException("Imóvel não encontrado.");
+        }
+
+        return fotoImovelRepository.findByImovel_Id(imovelId);
+    }
+
+    public Path obterCaminho(Integer id) {
+        String caminho = buscarFoto(id).getCaminho();
+        if (!StringUtils.hasText(caminho)) {
+            throw new NoSuchElementException("Arquivo da foto não encontrado.");
+        }
+
+        Path configurado = Paths.get(caminho);
+        if (configurado.isAbsolute() && Files.isRegularFile(configurado)) {
+            return configurado;
+        }
+        if (Files.isRegularFile(configurado)) {
+            return configurado.toAbsolutePath().normalize();
+        }
+
+        Path porNome = Paths.get(uploadDir)
+                .toAbsolutePath()
+                .normalize()
+                .resolve(buscarFoto(id).getImovel().getId().toString())
+                .resolve(buscarFoto(id).getNomeArquivo());
+        if (Files.isRegularFile(porNome)) {
+            return porNome;
+        }
+
+        throw new NoSuchElementException("Arquivo da foto não encontrado.");
+    }
+
     public FotoImovelModel editar(Integer id, MultipartFile arquivo) {
         FotoImovelModel foto = buscarFoto(id);
-        Path pasta = Paths.get(uploadDir, String.valueOf(foto.getImovel().getId()));
+        Path pasta = Paths.get(uploadDir, String.valueOf(foto.getImovel().getId()))
+                .toAbsolutePath()
+                .normalize();
         String nomeFinal = gerarNomeArquivo(arquivo);
         Path destino = pasta.resolve(nomeFinal);
 
@@ -79,7 +117,7 @@ public class FotoImovelService {
 
         String caminhoAnterior = foto.getCaminho();
         foto.setNomeArquivo(nomeFinal);
-        foto.setCaminho(destino.toString());
+        foto.setCaminho(destino.toAbsolutePath().normalize().toString());
         FotoImovelModel fotoAtualizada = fotoImovelRepository.save(foto);
 
         if (caminhoAnterior != null) {

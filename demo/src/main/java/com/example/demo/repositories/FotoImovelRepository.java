@@ -8,4 +8,6 @@ import com.example.demo.models.FotoImovelModel;
 
 public interface FotoImovelRepository extends JpaRepository<FotoImovelModel, Integer> {
     List<FotoImovelModel> findByImovel_Id(Integer imovelId);
+
+    void deleteByImovel_Id(Integer imovelId);
 }
